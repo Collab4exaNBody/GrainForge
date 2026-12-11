@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrainForge · générateur d’échantillons DEM</title>
+<meta name="claude:search" content="GrainForge : outil web de génération d’échantillons granulaires pour la méthode des éléments discrets. On choisit un domaine, une granulométrie, une forme de grain et une méthode, classée par type et cherchable (réseau, RSA, front d’avancement, densification, dépôt gravitaire, Voronoï/Lloyd, Laguerre à volumes imposés, tessellation d’empilement), des formes (clumps, agrégats fractals, mélanges, orientation), on visualise l’assemblage en 3D, on enregistre la configuration pour la rejouer, puis on télécharge des fichiers d’entrée prêts à lancer pour Rockable et exaDEM.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE: précis, technique, sobre : un instrument de labo.
+   IDEA: le pupitre d'une presse de compactage : panneau de réglages acier, hublot sur l'échantillon.
+   PICTURE: la vue 3D de l'échantillon, grande, à droite ; les chiffres clés en bandeau au-dessus.
+   COLOUR and TYPE: acier #d5dbe0, noir, blanc, rouge alarme #e8251a ; nuit #16191c. Inter Tight 600 + Inter.
+   LAYOUT: colonne de réglages à gauche (étapes repliables), hublot 3D dominant, bande d'export en bas. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#101316);--panel:light-dark(#d5dbe0,#1c2024);--card:light-dark(#ffffff,#16191c);--ink:light-dark(#0b0d0e,#eef1f3);--mute:light-dark(#4a535a,#9aa4ac);--line:light-dark(#b9c1c7,#2c3238);--red:#e8251a;--field:light-dark(#ffffff,#0f1214)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;margin:0;line-height:1.1}
+h1{font-size:26px;letter-spacing:-.02em}h1 em{font-style:normal;color:var(--red)}
+.cfg{display:flex;gap:6px;margin-bottom:10px}.cfg button{flex:1;min-height:36px;padding:5px 8px;font-size:13px}
+h2{font-size:15px}
+.app{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:16px 16px 0}
+.brand{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.brand span{font-size:13px;color:var(--mute)}
+.lead{color:var(--mute);font-size:13px;margin:0 0 12px}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+summary{cursor:pointer;list-style:none;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;font-family:"Inter Tight",Inter,sans-serif;font-weight:600;font-size:15px;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary small{font-family:Inter,sans-serif;font-weight:400;color:var(--mute);font-size:12.5px;max-width:58%;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.body{padding:2px 14px 14px;display:grid;gap:9px}
+label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+input,select,textarea,button{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=search],select,textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:7px;padding:7px 9px;min-height:38px}
+textarea{font:13px/1.4 ui-monospace,Menlo,monospace;min-height:96px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.check{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;min-height:30px}
+.check input{width:18px;height:18px;accent-color:var(--red)}
+.checks{display:flex;flex-wrap:wrap;gap:4px 16px}
+.hint{font-size:12.5px;color:var(--mute);margin:0}
+.go{position:sticky;bottom:0;margin:12px -16px 0;padding:12px 16px 16px;background:linear-gradient(transparent,var(--panel) 30%)}
+button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 14px;min-height:44px;cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;width:100%;font-size:16px}
+button.red{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.strip{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--line);background:var(--card)}
+.kpi{padding:10px 18px;border-right:1px solid var(--line)}
+.kpi b{display:block;font:700 24px/1.1 "Inter Tight",Inter,sans-serif;white-space:nowrap}
+.kpi span{font-size:12.5px;color:var(--mute)}
+.kpi.main b{color:var(--red)}
+.view{position:relative;min-height:300px}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.overlay{position:absolute;left:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.overlay select,.overlay label{background:var(--card);border-radius:7px}.overlay>select{width:auto}
+.overlay label{display:flex;align-items:center;gap:8px;padding:4px 10px;border:1px solid var(--line);color:var(--ink);min-height:38px}
+.overlay,.vtools,.legend,.ginfo{z-index:3}
+.vtools{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.vtools button,.overlay .ico{min-height:34px;padding:4px 11px;font-size:13px;background:var(--card)}
+.vtools button[aria-pressed=true],.overlay .ico[aria-pressed=true]{border-color:var(--red);color:var(--red)}
+.vtools button[aria-pressed=false]{color:var(--mute)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
+.overlay .mini{width:auto;min-height:28px;padding:2px 6px;font-size:13px}
+.overlay .ico{min-height:28px;padding:2px 8px}
+.cutv{font-size:12px;color:var(--mute);min-width:4.5em;font-variant-numeric:tabular-nums}
+.legend{position:absolute;right:12px;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mute);width:210px}
+.legend i{display:block;height:10px;border-radius:3px;margin:4px 0 2px;background:linear-gradient(90deg,#21407a,#29809e,#6bb38c,#edc759,#e8261a)}
+.legend div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--ink)}
+.ginfo{position:absolute;right:12px;bottom:74px;background:var(--card);border:1px solid var(--red);border-radius:8px;padding:8px 12px;font-size:13px;width:210px;box-shadow:0 2px 10px rgb(0 0 0/.12)}
+.ginfo b{font-family:"Inter Tight",Inter,sans-serif}
+.view:fullscreen{background:var(--bg)}
+aside{counter-reset:sec}
+aside>details{counter-increment:sec}
+aside>details>summary .t::before{content:counter(sec) " · ";color:var(--red)}
+details.adv,details.help{background:none;border:0;border-top:1px dashed var(--line);border-radius:0;margin:4px 0 0}
+details.adv>summary,details.help>summary{min-height:34px;padding:6px 0;font:600 13px Inter,sans-serif;color:var(--mute);justify-content:flex-start;gap:6px}
+details.adv>summary::before,details.help>summary::before{content:"▸";transition:transform .15s}
+details.adv[open]>summary::before,details.help[open]>summary::before{transform:rotate(90deg)}
+.advb{display:grid;gap:9px;padding-bottom:4px}
+details.help{font-size:12.5px;color:var(--mute)}details.help p{margin:4px 0}
+details.help dl{margin:4px 0;display:grid;gap:2px}details.help dt{color:var(--ink)}details.help dd{margin:0 0 4px 12px}
+details.help code,.hint code{font-size:12px;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:0 3px}
+.note{font-size:13px;color:var(--mute);background:var(--field);border-left:3px solid var(--red);padding:6px 10px;border-radius:0 6px 6px 0;margin:0}
+.bottom{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)!important}
+.ptabs{display:flex;gap:2px;margin:-4px 0 8px;border-bottom:1px solid var(--line)}
+.ptabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;min-height:34px;padding:4px 10px;font-size:13.5px;color:var(--mute)}
+.ptabs button[aria-selected=true]{border-bottom-color:var(--red);color:var(--ink);font-weight:600}
+.ptabs .fold{margin-left:auto;font-size:16px}
+.logbadge{display:inline-block;min-width:1.4em;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--red);color:#fff;font-size:11.5px;font-weight:700;line-height:1.5}
+.log{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.log div{padding:2px 0;border-bottom:1px solid var(--line)}.log .t{color:var(--mute);margin-right:6px}.log .e{color:var(--red);font-weight:600}.log .w{color:#b36b00}.log details{margin:2px 0 0 1.5em;color:var(--mute)}
+.bottom.folded{max-height:none}.bottom.folded .pbody,.bottom.folded .pane>:not(.ptabs):not(h3):not(#expMain){display:none}.bottom.folded #expMain{margin:0}
+.bottom.folded .fold{transform:rotate(180deg)}
+.bottom h3 small{font-weight:400;margin-left:6px}
+.progress{position:fixed;left:0;right:0;top:0;z-index:50;display:none;pointer-events:none}
+.progress.on{display:block}
+.progress .bar{height:6px;margin:0;border-radius:0;background:color-mix(in srgb,var(--line) 70%,transparent)}
+.status{position:absolute;right:12px;top:12px;z-index:5;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 14px;font-size:13px;box-shadow:0 2px 10px rgb(0 0 0/.12);pointer-events:auto;max-width:calc(100vw - 24px)}
+.status b{font:700 14px "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;color:var(--red)}
+.status span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status button{min-height:30px;padding:3px 12px;font-size:13px;border-radius:999px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .15s}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:20px;pointer-events:none}
+.bottom{border-top:1px solid var(--line);background:var(--card);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);max-height:42vh;min-height:0}
+.bottom>section{padding:12px 16px;overflow:auto;border-right:1px solid var(--line)}
+.bottom h3{font-size:14px;margin-bottom:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td{padding:3px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td+td{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:10px}
+.fig{position:relative;height:170px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.exp{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+.tabs button{min-height:32px;padding:4px 10px;font-size:13px}
+.tabs button[aria-pressed=true]{border-color:var(--red);color:var(--red)}
+pre{margin:0;background:var(--field);border:1px solid var(--line);border-radius:7px;padding:8px;font:12px/1.4 ui-monospace,Menlo,monospace;max-height:220px;overflow:auto;white-space:pre}
+.warn{color:var(--red);font-size:13px;margin:4px 0}
+.pcell{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.pin{width:7.5em;text-align:right;padding:2px 6px;font:inherit;font-size:13px}
+.pin.over{border-color:var(--red);font-weight:600}
+.auto{color:#1a8a3a;font-size:12px;cursor:pointer;min-width:5.5em;white-space:nowrap;text-align:left}
+[data-theme=dark] .auto{color:#5fd07f}
+.linkbtn{background:none;border:0;color:var(--red);cursor:pointer;font-size:12px;margin-left:6px;padding:0;text-decoration:underline}
+.err{color:var(--red);font-weight:600}
+@media(max-width:900px){.app{grid-template-columns:1fr;height:auto}aside{border-right:0;max-height:none;padding-bottom:16px}.go{position:static;margin:12px 0 0;padding:0;background:none}main{grid-template-rows:auto 60vh auto}.bottom{grid-template-columns:1fr;max-height:none}.bottom>section{border-right:0;border-bottom:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="progress" id="progress" role="progressbar" aria-label="Progression de la génération" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+<div class="app">
+<aside>
+  <div class="brand"><h1>Grain<em>Forge</em></h1><span>générateur d’échantillons DEM</span></div>
+  <p class="lead">Assemblages granulaires prêts à lancer dans Rockable et exaDEM. Tout le calcul se fait dans le navigateur.</p>
+  <div class="cfg"><button type="button" id="cfgSave" title="Enregistrer tous les réglages dans un fichier .json">Enregistrer la config</button><button type="button" id="cfgLoad" title="Recharger des réglages enregistrés (.json, aussi présent dans chaque export)">Charger une config…</button><input type="file" id="cfgFile" accept=".json,application/json" hidden></div>
+  <p class="hint" id="cfgInfo" hidden></p>
+
+  <details open id="secDomain"><summary><span class="t">Domaine</span> <small id="sumDomain"></small></summary><div class="body">
+    <label>Forme du domaine<select id="domType"><option value="box">Boîte</option><option value="cylinder">Cylindre (axe z)</option><option value="sphere">Sphère</option><option value="mesh">Volume importé (STL / OBJ / SHP)</option></select></label>
+    <div class="row" id="boxDims"><label>Lx<input type="number" id="Lx" value="10" step="any" min="0"></label><label>Ly<input type="number" id="Ly" value="10" step="any" min="0"></label><label>Lz<input type="number" id="Lz" value="10" step="any" min="0"></label></div>
+    <div class="row2" id="cylDims" hidden><label>Rayon R<input type="number" id="cR" value="5" step="any"></label><label>Hauteur H<input type="number" id="cH" value="10" step="any"></label></div>
+    <div id="sphDims" hidden><label>Rayon R<input type="number" id="sR" value="5" step="any"></label></div>
+    <div id="meshDims" hidden>
+      <label>Fichier du volume (STL, OBJ fermé ou forme Rockable .shp)<input type="file" id="domFile" accept=".stl,.obj,.shp,.txt"></label>
+      <label id="domShpLab" hidden>Forme du fichier .shp<select id="domShp"></select></label>
+      <label>Facteur d’échelle<input type="number" id="domScale" value="1" step="any" min="0"></label>
+      <p class="hint" id="domInfo">Le volume est recentré sur l’origine. Toutes les méthodes sauf le dépôt gravitaire l’acceptent ; les parois exportées deviennent le contenant lui-même.</p>
+    </div>
+    <div id="perBox"><span class="hint">Périodicité</span><div class="checks"><label class="check"><input type="checkbox" id="px">x</label><label class="check"><input type="checkbox" id="py">y</label><label class="check"><input type="checkbox" id="pz">z</label></div></div>
+    <label id="wallsLab">Parois exportées<select id="walls"><option value="box">Fermé (toutes les parois)</option><option value="open">Ouvert en haut</option><option value="bottom">Fond seul (z min)</option><option value="corner">Coin : x min, y min, z min</option><option value="custom">Au choix…</option><option value="none">Aucune</option></select></label>
+    <div id="wallBox" hidden><span class="hint">Plans (parois) à placer</span><div class="checks"><label class="check"><input type="checkbox" class="wallChk" value="x-" checked>x min</label><label class="check"><input type="checkbox" class="wallChk" value="x+">x max</label><label class="check"><input type="checkbox" class="wallChk" value="y-" checked>y min</label><label class="check"><input type="checkbox" class="wallChk" value="y+">y max</label><label class="check"><input type="checkbox" class="wallChk" value="z-" checked>z min</label><label class="check"><input type="checkbox" class="wallChk" value="z+">z max</label></div></div>
+  </div></details>
+
+  <details open id="secMethod"><summary><span class="t">Méthode de génération</span> <small id="sumMethod"></small></summary><div class="body">
+    <label>Rechercher une méthode<input type="search" id="methodSearch" placeholder="ex. dense, Laguerre, dépôt, fibres…" autocomplete="off"></label>
+    <label>Méthode<select id="method"></select></label>
+    <p class="hint" id="methodHint"></p>
+    <div class="body" style="padding:0" id="methodParams"></div>
+    <label>Graine aléatoire (même graine et mêmes réglages : même échantillon)<input type="number" id="seed" value="1" step="1"></label>
+    <div id="gradBox" hidden>
+      <label>Champ de taille (une consigne par ligne)<textarea id="sizePts" rows="5"></textarea></label>
+      <p class="hint" id="gradEst"></p>
+      <div class="row2"><label>Exemple<select id="gradEx"><option value="radial">Radial (profil distance → taille)</option><option value="axial">Axial (bas → haut)</option><option value="zone">Zone raffinée (sphère)</option><option value="spherique">Sphérique (centre → bord)</option></select></label><button type="button" id="gradDefault" style="align-self:end">Insérer l’exemple</button></div>
+      <details class="help"><summary>Syntaxe des consignes</summary>
+      <p>La taille est le <b>diamètre équivalent</b> des cellules ; la taille retenue en un point est la plus petite des consignes. Coordonnées depuis le coin de la boîte englobante (cylindre : axe en x = y = R).</p>
+      <dl>
+        <dt><code>fond s</code></dt><dd>taille hors des zones</dd>
+        <dt><code>radial [x|y|z]</code> puis lignes <code>distance taille</code></dt><dd>profil selon la distance à l’axe passant par le centre, interpolé linéairement</dd>
+        <dt><code>spherique</code> puis lignes <code>distance taille</code></dt><dd>profil selon la distance au centre</dd>
+        <dt><code>zone sphere cx cy cz R s</code></dt><dd>zone raffinée sphérique (aussi <code>zone boite x0 y0 z0 x1 y1 z1 s</code>, <code>zone cylindre cx cy R z0 z1 s</code>)</dd>
+        <dt><code>progression g</code></dt><dd>pente maximale de la taille (0,3 par défaut) ; augmentez-la pour un gradient plus marqué</dd>
+        <dt><code>x y z s</code></dt><dd>point de contrôle : 2 points donnent une variation linéaire, 3 ou plus une interpolation</dd>
+      </dl>
+      <p>Avec « tailles relatives » (par défaut), seules les proportions comptent et le nombre de cellules saisi est respecté ; sinon le nombre de cellules découle des tailles.</p>
+    </details>
+    </div>
+  </div></details>
+
+  <details open id="secSize"><summary><span class="t">Granulométrie</span> <small id="sumSize"></small></summary><div class="body">
+    <label>Distribution (rayon équivalent en volume)<select id="dist"></select></label>
+    <div class="body" style="padding:0" id="distParams"></div>
+    <div id="classesBox" hidden><label>Classes : « rayon fraction » par ligne<textarea id="classes">0.25 0.5
+0.5 0.5</textarea></label><label>Fractions exprimées en<select id="basis"><option value="volume">masse (volume)</option><option value="number">nombre</option></select></label></div>
+    <div id="psdBox" hidden><label>Courbe : « diamètre %passant » par ligne<textarea id="psd">0.2 0
+0.4 15
+0.6 40
+0.8 70
+1.0 90
+1.2 100</textarea></label></div>
+    <div class="row2" id="qtyRow"><label>Quantité<select id="qMode"><option value="fraction">Compacité cible</option><option value="count">Nombre de grains</option></select></label><label id="qLabel">Compacité φ<input type="number" id="qVal" value="0.5" step="any" min="0"></label></div>
+  </div></details>
+
+  <details id="secShape"><summary><span class="t">Forme des grains</span> <small id="sumShape"></small></summary><div class="body">
+    <label>Forme<select id="shape"></select></label>
+    <div class="body" style="padding:0" id="shapeParams"></div>
+    <div id="importBox" hidden>
+      <label>Fichier OBJ, STL ou SHP (Rockable, une ou plusieurs formes)<input type="file" id="file" accept=".obj,.stl,.shp,.txt"></label>
+      <label class="check"><input type="checkbox" id="hull" checked>Remplacer par l’enveloppe convexe</label>
+      <label>Rayon d’arrondi (relatif, si absent du fichier)<input type="number" id="impR" value="0.03" step="any"></label>
+      <p class="hint" id="importInfo"></p>
+      <label id="impPropLab" hidden>Proportions des formes du fichier (en nombre, une valeur par forme)<input type="text" id="impProp" placeholder="ex. 2 1 1 (vide = parts égales)"></label>
+    </div>
+    <div id="mixBox" hidden>
+      <label>Mélange (une forme par ligne : forme proportion [réglage=valeur…])<textarea id="mixText" rows="4">sphere 0.5
+rice 0.3 aspect=3
+box 0.2 a=2 b=1 c=0.5</textarea></label>
+      <details class="help"><summary>Formes disponibles</summary><p class="hint" id="mixHelp"></p></details>
+    </div>
+    <div class="row2"><label>Orientation des grains<select id="orientMode"><option value="iso">Aléatoire (isotrope)</option><option value="axial">Grand axe aligné</option><option value="planar">À plat (petit axe aligné)</option><option value="fixed">Toutes identiques</option></select></label>
+    <label id="orientAxisLab" hidden>Direction<select id="orientAxis"><option value="z">z</option><option value="x">x</option><option value="y">y</option></select></label></div>
+    <label id="orientDispLab" hidden>Dispersion angulaire (degrés)<input type="number" id="orientDisp" value="0" step="any" min="0"></label>
+    <p class="hint" id="shapeNote">Les formes sont mises à l’échelle pour que leur rayon équivalent en volume suive la granulométrie. Le placement utilise la sphère englobante.</p>
+  </div></details>
+
+  <details id="secMat"><summary><span class="t">Matériau et simulation</span> <small id="sumMat"></small></summary><div class="body">
+    <div class="row2"><label>Masse volumique<input type="number" id="density" value="2700" step="any"></label><label>Restitution e<input type="number" id="en" value="0.5" step="any"></label></div>
+    <div class="row2"><label>μ grain-grain<input type="number" id="mu" value="0.5" step="any"></label><label>μ grain-paroi<input type="number" id="muWall" value="0.3" step="any"></label></div>
+    <div class="row2" style="align-items:end"><label class="check"><input type="checkbox" id="gravity" checked>Gravité (−z)</label><label id="gLab">g<input type="number" id="g" value="9.81" step="any"></label></div>
+    <label>Pression de confinement (0 = aucune)<input type="number" id="pressure" value="0" step="any"></label>
+    <div class="row2"><label>Préparation Rockable en 2 étapes<select id="prepMode"><option value="none">Aucune (calcul direct)</option><option value="rain">Pluviation sous gravité</option><option value="iso">Compression isotrope (servo)</option></select></label>
+    <label id="muPrepLab" hidden>μ pendant la préparation<input type="number" id="muPrep" value="0" step="any" min="0"></label></div>
+    <p class="hint" id="prepHint" hidden>Étape 1 avec le frottement de préparation (0 = le plus dense, plus grand = plus lâche), puis étape 2 reprise depuis la dernière configuration avec le frottement réel : lancez <code>preparer.sh</code>.</p>
+    <label id="bondLab">Collage des cellules : allongement de rupture (relatif à la taille moyenne)<input type="number" id="bondStrain" value="0.01" step="any" min="0"></label>
+    <details class="adv"><summary>Réglages avancés</summary><div class="advb">
+    <div class="row2"><label>Raideur kn<select id="knMode"><option value="auto">Automatique</option><option value="manual">Manuelle</option></select></label><label id="knLab">Recouvrement visé (δ/d)<input type="number" id="overlap" value="0.001" step="any"></label></div>
+    <label id="knValLab" hidden>kn<input type="number" id="kn" value="1e6" step="any"></label>
+    <div class="row"><label>kt / kn<input type="number" id="ktRatio" value="0.8" step="any"></label><label>Pas par contact<input type="number" id="steps" value="50" step="1"></label><label>tmax (0 = auto)<input type="number" id="tmax" value="0" step="any"></label></div>
+    </div></details>
+    <p class="hint">dt, distances de Verlet, rcut_inc, taille de cellule exaDEM et nombre de pas sont recalculés à partir de l’échantillon généré. Une pression non nulle ajoute un servo de compression isotrope (Rockable).</p>
+  </div></details>
+
+  <div class="go"><button class="primary" id="run" title="Ctrl+Entrée">Générer l’échantillon</button></div>
+</aside>
+
+<main>
+  <div class="strip" id="kpis">
+    <div class="kpi main"><b id="kN">–</b><span>grains</span></div>
+    <div class="kpi"><b id="kPhi">–</b><span>compacité</span></div>
+    <div class="kpi"><b id="kR">–</b><span>rayon équivalent min – max</span></div>
+    <div class="kpi"><b id="kDt">–</b><span>pas de temps dt</span></div>
+    <div class="kpi"><b id="kT">–</b><span>temps de génération</span></div>
+  </div>
+  <div class="view" id="view">
+    <div class="empty" id="empty">Réglez le domaine et la méthode, puis lancez « Générer l’échantillon ».</div>
+    <div class="status" id="progStatus" hidden><b id="progPct">0 %</b><span id="progText">Préparation…</span><span id="progTime"></span><button id="cancel" type="button">Annuler</button></div>
+    <div class="overlay">
+      <select id="colorMode" aria-label="Couleur"><option value="size">Couleur : taille</option><option value="height">Couleur : hauteur</option><option value="shape">Couleur : forme</option><option value="layer">Couleur : couche</option><option value="cluster">Couleur : agrégat</option></select>
+      <label>Coupe <select id="cutAxis" aria-label="Axe de coupe" class="mini"><option value="0">x</option><option value="1">y</option><option value="2">z</option></select><input type="range" id="cut" min="0" max="1" step="0.01" value="1" aria-label="Position de la coupe"><span class="cutv" id="cutVal">aucune</span><button type="button" id="cutFlip" class="ico" title="Garder l’autre côté de la coupe" aria-pressed="false">⇄</button></label>
+    </div>
+    <div class="vtools" id="vtools" hidden>
+      <div class="seg" role="group" aria-label="Vues"><button type="button" data-view="iso" title="Vue isométrique (touche 0)">Iso</button><button type="button" data-view="x" title="Vue de face selon x (touche 1)">X</button><button type="button" data-view="y" title="Vue selon y (touche 2)">Y</button><button type="button" data-view="z" title="Vue de dessus (touche 3)">Z</button></div>
+      <button type="button" id="tAxes" aria-pressed="true" title="Afficher les axes (x rouge, y vert, z bleu)">Axes</button>
+      <button type="button" id="tOutline" aria-pressed="true" title="Afficher le contour du domaine et les parois">Contour</button>
+      <button type="button" id="tPng" title="Enregistrer l’image de la vue (PNG)">PNG</button>
+      <button type="button" id="tFull" title="Plein écran (touche F)">Plein écran</button>
+    </div>
+    <div class="legend" id="legend" hidden><span id="legTitle"></span><i id="legBar"></i><div><span id="legMin"></span><span id="legMax"></span></div></div>
+    <div class="ginfo" id="ginfo" hidden></div>
+  </div>
+  <div class="bottom" id="bottom">
+    <section class="pane"><div class="ptabs" role="tablist"><button type="button" role="tab" data-pane="pPsd" aria-selected="true">Granulométrie</button><button type="button" role="tab" data-pane="pPar" aria-selected="false">Paramètres numériques</button><button type="button" role="tab" data-pane="pLog" aria-selected="false" id="logTab">Journal <span id="logBadge" class="logbadge" hidden></span></button><button type="button" id="botToggle" class="fold" aria-expanded="true" title="Replier le panneau pour agrandir la vue 3D">▾</button></div>
+    <div id="pPsd" class="pbody"><h3>Courbe granulométrique (masse cumulée)</h3><div class="fig"><svg id="psdChart" role="img" aria-label="Courbe granulométrique de l'échantillon"></svg></div><p class="hint" id="info"></p></div>
+    <div id="pPar" class="pbody" hidden><p class="hint">Chaque valeur est modifiable (les cinq premières sont aussi dans « 5 · Matériau et simulation ») ; en vert, la cible optimisée pour l’échantillon et les autres paramètres (cliquer dessus pour la reprendre).<button type="button" id="paramReset" class="linkbtn" hidden>Tout remettre aux cibles</button></p><table id="params"><tbody><tr><td>Générez un échantillon</td><td></td></tr></tbody></table></div>
+    <div id="pLog" class="pbody" hidden><p class="hint">Déroulement des générations et des exports, avec les erreurs et leur cause. <button type="button" id="logCopy" class="linkbtn">Copier le journal</button> <button type="button" id="logClear" class="linkbtn">Effacer</button></p><div id="log" class="log"></div></div></section>
+    <section class="pane"><h3>Export <small class="hint" id="expHint">générez d’abord un échantillon</small></h3>
+      <div class="exp" id="expMain"><button class="red" id="dlRock" disabled>Rockable (.zip)</button><button class="red" id="dlExa" disabled>exaDEM (.zip)</button></div>
+      <label class="check" id="exaPolyLab"><input type="checkbox" id="exaPoly">exaDEM : forcer le mode polyèdres pour les sphères</label>
+      <label id="exaClassLab">Classes de rayon exaDEM (mode sphères)<input type="number" id="exaClasses" value="16" min="1" max="250" step="1"></label>
+      <div id="warns"></div>
+      <div class="tabs" id="tabs"></div>
+      <pre id="preview" hidden></pre>
+      <div class="exp" style="margin-top:6px"><button id="copy" hidden>Copier ce fichier</button><button id="dlOne" hidden>Télécharger ce fichier</button></div>
+    </section>
+  </div>
+</main>
+</div>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+<script type="module" src="js/app.js?v=1796976003"></script>
+</body>
+</html>

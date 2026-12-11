@@ -1,0 +1,27 @@
+Convoyeur vibrant : goulotte horizontale en U (diamètre 10 cm, longueur 80 cm), trémie en V
+posée sur le premier tiers (sa sortie est exactement le haut de la goulotte, x de 0 à 26,7 cm),
+déversoir conique sous l'extrémité ouverte.
+Unités : mètres. Repère : x le long de la goulotte (x = 0 : fond amont fermé), y transverse,
+z vertical, fond de la goulotte en z = 0, bords à z = 0,10. Le script convoyeur_generer.py
+régénère tout (paramètres en tête de fichier).
+
+Parois (surfaces ouvertes, pour le solveur) :
+  convoyeur_goulotte.stl   goulotte en U fermée côté amont : c'est elle qu'on fait vibrer
+  convoyeur_tremie.stl     trémie pyramidale en V (haut 50 x 30 cm à z = 40 cm)
+  convoyeur_deversoir.stl  entonnoir conique sous l'extrémité x = 80 cm
+  convoyeur_complet.stl    les trois réunis (visualisation)
+
+Volumes fermés à remplir dans GrainForge (2 mm de jeu aux parois) :
+  remplissage_complet.stl   goulotte pleine + trémie jusqu'à z = 32 cm, d'un seul tenant
+  remplissage_goulotte.stl  goulotte seule, pleine jusqu'aux bords
+  remplissage_tremie.stl    trémie seule (au-dessus de z = 10,2 cm)
+
+Remplir avec GrainForge :
+  1. Domaine : Forme du domaine = « Volume importé (STL / OBJ / SHP) », puis choisir un des fichiers remplissage_*.stl
+     (échelle 1, les cotes sont en mètres).
+  2. Méthode et grains au choix, puis Générer, puis exporter (parois : aucune).
+  3. GrainForge place le coin bas du volume importé à l'origine. Pour revenir dans le repère
+     du convoyeur, ajouter aux positions des grains (ou retrancher aux STL des parois) :
+       remplissage_complet   : (-0.0860, -0.1213, 0.0020)
+       remplissage_goulotte  : ( 0.0020, -0.0480, 0.0020)
+       remplissage_tremie    : (-0.0860, -0.1213, 0.1020)
